@@ -303,6 +303,17 @@ const OUT_OF_PROCESS_FRAME_SPECS = [
 // report whether an app's frame may share.
 const CHROMIUM_ARGS = ['--enable-blink-features=WebShare'];
 
+// Local dev-host escape hatch (fork): Playwright's downloaded Chromium
+// is an FHS binary that cannot run on NixOS — CHROMIUM_BIN points the
+// provider at a system chromium instead (devenv ships one at /bin).
+const CHROMIUM_BIN_OPTIONS = process.env.CHROMIUM_BIN
+  ? { executablePath: process.env.CHROMIUM_BIN, args: ['--no-sandbox'] }
+  : { args: [] as string[] };
+const chromiumLaunchOptions = (args: string[]) => ({
+  ...CHROMIUM_BIN_OPTIONS,
+  args: [...CHROMIUM_BIN_OPTIONS.args, ...args],
+});
+
 export default defineConfig({
   plugins: [tailwindcss() as PluginOption, svgr(), react()],
   server: {
@@ -360,7 +371,7 @@ export default defineConfig({
       headless: true,
       // Preserve the suite's partial text locators across the Vitest 5 default change.
       locators: { exact: false },
-      provider: playwright({ launchOptions: { args: CHROMIUM_ARGS } }),
+      provider: playwright({ launchOptions: chromiumLaunchOptions(CHROMIUM_ARGS) }),
       commands: {
         bundleAppSdk,
         bundleFrameScript,
@@ -386,7 +397,7 @@ export default defineConfig({
           name: 'acceptance (chromium, frames out of process)',
           include: OUT_OF_PROCESS_FRAME_SPECS,
           provider: playwright({
-            launchOptions: { args: [...CHROMIUM_ARGS, '--site-per-process'] },
+            launchOptions: chromiumLaunchOptions([...CHROMIUM_ARGS, '--site-per-process']),
           }),
         },
       ],
