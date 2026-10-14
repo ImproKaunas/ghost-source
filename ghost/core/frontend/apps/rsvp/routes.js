@@ -1,57 +1,61 @@
+const bodyParser = require('body-parser');
 const membersService = require('../../../server/services/members');
 const controller = require('./controllers');
 const models = require('../../../server/models');
-const service = require('./service');
+const service = require('../../../server/services/rsvp');
 
 function validateMember(req, res, next) {
-    if (!req.member) {
-        return res.status(401).json({
-            error: 'Unauthorized',
-            message: 'Member session required.'
-        });
-    }
-    next();
+  if (!req.member) {
+    return res.status(401).json({
+      error: 'Unauthorized',
+      message: 'Member session required.',
+    });
+  }
+  next();
 }
 
 async function validatePost(req, res, next) {
-    // @ts-ignore
-    const post = await models.Post.findOne({
-        slug: req.params.slug
+  // @ts-ignore
+  const post = await models.Post.findOne({
+    slug: req.params.slug,
+  });
+
+  if (!post || !(await service.isRsvpEnabled(post))) {
+    return res.status(404).json({
+      error: 'Not found',
+      message: 'Event not found.',
     });
+  }
 
-    if (!post || !await service.isRsvpEnabled(post)) {
-        return res.status(404).json({
-            error: 'Not found',
-            message: 'Event not found.'
-        });
-    }
-
-    req.post = post;
-    next();
+  req.post = post;
+  next();
 }
 
 function registerRoutes(siteApp) {
+  siteApp.get(
+    '/rsvp/:slug',
+    membersService.middleware.loadMemberSession,
+    validateMember,
+    validatePost,
+    controller.getRsvp,
+  );
 
-    siteApp.get('/rsvp/:slug', 
-        membersService.middleware.loadMemberSession,
-        validateMember,
-        validatePost,
-        controller.getRsvp
-    );
+  siteApp.post(
+    '/rsvp/:slug',
+    bodyParser.json({ limit: '1kb' }),
+    membersService.middleware.loadMemberSession,
+    validateMember,
+    validatePost,
+    controller.addRsvp,
+  );
 
-    siteApp.post('/rsvp/:slug',
-        membersService.middleware.loadMemberSession,
-        validateMember,
-        validatePost,
-        controller.addRsvp
-    );
-
-    siteApp.delete('/rsvp/:slug',
-        membersService.middleware.loadMemberSession,
-        validateMember,
-        validatePost,
-        controller.removeRsvp
-    );
+  siteApp.delete(
+    '/rsvp/:slug',
+    membersService.middleware.loadMemberSession,
+    validateMember,
+    validatePost,
+    controller.removeRsvp,
+  );
 }
 
 module.exports = registerRoutes;
