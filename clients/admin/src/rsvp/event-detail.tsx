@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AdminLink } from '@/shared/admin-link';
 import { Box, Container, Stack, Text } from '@tryghost/shade/primitives';
 import {
@@ -22,18 +22,29 @@ import { toast } from 'sonner';
 import { useParams, useQueryClient } from '@tryghost/admin-x-framework';
 import { useFetchApi } from '@tryghost/admin-x-framework/hooks';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
-import { useBrowseMembers, type Member } from '@tryghost/admin-x-framework/api/members';
 import { useBrowsePosts, postsDataType } from '@tryghost/admin-x-framework/api/posts';
 import { memberAvatarProps } from '@/members/member-format';
-import { parseRsvpSettings, rsvpLabelSlug, type RsvpPost, type RsvpSettings } from './frontmatter';
+import { parseRsvpSettings, type RsvpPost, type RsvpSettings } from './frontmatter';
+import {
+  useRemoveRsvp,
+  useRsvpRoster,
+  useSaveRsvpSize,
+  type RsvpRegistration,
+} from './use-rsvp';
 
-const lastSeen = (member: Member) =>
-  member.last_seen_at ? new Date(member.last_seen_at).toLocaleDateString('lt-LT') : '';
+// The widest registration the public API accepts (the member plus nine
+// companions); staff overrides are clamped to the same ceiling.
+const MAX_SIZE = 10;
+
+const lastSeen = (registration: RsvpRegistration) =>
+  registration.member.last_seen_at
+    ? new Date(registration.member.last_seen_at).toLocaleDateString('lt-LT')
+    : '';
 
 /**
- * Event settings sidebar (capacity, label), toggleable like the post editor's
- * settings pane; values persist as `{rsvp: {...}}` JSON through the fork's
- * staff-only PUT /frontmatter/:id endpoint.
+ * Event settings sidebar (capacity, max party size, label), toggleable like
+ * the post editor's settings pane; values persist as `{rsvp: {...}}` JSON
+ * through the fork's staff-only PUT /frontmatter/:id endpoint.
  */
 const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> = ({
   post,
@@ -42,6 +53,7 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
   const [capacity, setCapacity] = useState(initial.capacity?.toString() ?? '');
+  const [maxSize, setMaxSize] = useState(initial.maxSize?.toString() ?? '');
   const [label, setLabel] = useState(initial.label ?? '');
   const [saving, setSaving] = useState(false);
 
@@ -49,6 +61,9 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
     const rsvp: RsvpSettings = {};
     if (capacity.trim() !== '') {
       rsvp.capacity = Number(capacity);
+    }
+    if (maxSize.trim() !== '') {
+      rsvp.maxSize = Number(maxSize);
     }
     if (label.trim() !== '') {
       rsvp.label = label.trim();
@@ -97,6 +112,18 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
           />
         </Stack>
         <Stack className="px-5 py-4" gap="sm">
+          <Label htmlFor="rsvp-max-size">Max party size</Label>
+          <Input
+            id="rsvp-max-size"
+            max={MAX_SIZE.toString()}
+            min="1"
+            placeholder="1"
+            type="number"
+            value={maxSize}
+            onChange={(e) => setMaxSize(e.target.value)}
+          />
+        </Stack>
+        <Stack className="px-5 py-4" gap="sm">
           <Label htmlFor="rsvp-label">RSVP label</Label>
           <Input
             id="rsvp-label"
@@ -115,7 +142,56 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
   );
 };
 
-/** One RSVP event (local fork feature): its attendee roster and settings. */
+/**
+ * Inline editor for a registration's size. Saves as the value changes
+ * (every write is an idempotent upsert) and falls back to the stored size
+ * on blur when the field holds something unsendable. Size 0 is a "ghost
+ * attendance": on the email label without filling a seat.
+ */
+const SizeCell: React.FC<{ postId: string; registration: RsvpRegistration }> = ({
+  postId,
+  registration,
+}) => {
+  const save = useSaveRsvpSize(postId);
+  const [value, setValue] = useState(registration.size.toString());
+
+  useEffect(() => {
+    setValue(registration.size.toString());
+  }, [registration.size]);
+
+  const commit = (raw: string) => {
+    if (raw.trim() === '') {
+      // mid-edit (cleared to retype) — Number('') would be a ghost attendance
+      return;
+    }
+    const size = Number(raw);
+    if (!Number.isInteger(size) || size < 0 || size > MAX_SIZE || size === registration.size) {
+      return;
+    }
+    save.mutate(
+      { memberId: registration.member.id, size },
+      { onError: () => toast.error('Failed to update party size') },
+    );
+  };
+
+  return (
+    <Input
+      aria-label={`Party size of ${registration.member.name || registration.member.email}`}
+      className="w-18"
+      max={MAX_SIZE.toString()}
+      min="0"
+      type="number"
+      value={value}
+      onBlur={() => setValue(registration.size.toString())}
+      onChange={(e) => {
+        setValue(e.target.value);
+        commit(e.target.value);
+      }}
+    />
+  );
+};
+
+/** One RSVP event (local fork feature): its registration roster and settings. */
 const EventDetail: React.FC = () => {
   const { postId = '' } = useParams<{ postId: string }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -124,14 +200,13 @@ const EventDetail: React.FC = () => {
   });
   const post = postData?.posts[0];
 
-  const labelSlug = post ? rsvpLabelSlug(post) : '';
-  const { data: membersData, isLoading: membersLoading } = useBrowseMembers({
-    searchParams: { filter: `label:'${labelSlug}'`, limit: 'all' },
+  const { data: rosterData, isLoading: rosterLoading } = useRsvpRoster(postId, {
     enabled: Boolean(post),
   });
-  const members = membersData?.members ?? [];
+  const removeRsvp = useRemoveRsvp(postId);
+  const registrations = rosterData?.rsvp ?? [];
 
-  if (postLoading || (post && membersLoading)) {
+  if (postLoading || (post && rosterLoading)) {
     return (
       <div className="flex size-full items-center justify-center">
         <LoadingIndicator size="lg" />
@@ -184,7 +259,7 @@ const EventDetail: React.FC = () => {
               </PageHeader>
             </ListPage.Header>
             <ListPage.Body>
-              {!members.length ? (
+              {!registrations.length ? (
                 <div className="flex flex-1 items-center justify-center">
                   <EmptyIndicator title="No attendees yet">
                     <LucideIcon.Users />
@@ -195,40 +270,64 @@ const EventDetail: React.FC = () => {
                   <Table data-testid="rsvp-members-table">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Name ({members.length})</TableHead>
+                        <TableHead>Name ({rosterData?.meta.registrations ?? 0})</TableHead>
+                        <TableHead>Seats ({rosterData?.meta.attendees ?? 0})</TableHead>
                         <TableHead>Notes</TableHead>
                         <TableHead>Last active</TableHead>
+                        <TableHead className="sr-only">Remove</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {members.map((member) => (
-                        <TableRow key={member.id} data-testid="rsvp-member-row">
+                      {registrations.map((registration) => (
+                        <TableRow key={registration.id} data-testid="rsvp-member-row">
                           <TableCell>
                             <div className="flex min-w-0 items-center gap-3">
                               <Avatar
                                 className="size-8 min-w-8"
-                                {...memberAvatarProps(member)}
-                                src={member.avatar_image}
+                                {...memberAvatarProps(registration.member)}
+                                src={registration.member.avatar_image ?? undefined}
                               />
                               <div className="min-w-0">
                                 <AdminLink
                                   className="font-semibold hover:underline"
-                                  to={`/members/${member.id}`}
+                                  to={`/members/${registration.member.id}`}
                                 >
-                                  {member.name || member.email}
+                                  {registration.member.name || registration.member.email}
                                 </AdminLink>
-                                {member.name ? (
+                                {registration.member.name ? (
                                   <div className="text-sm text-muted-foreground">
-                                    {member.email}
+                                    {registration.member.email}
                                   </div>
                                 ) : null}
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="max-w-96 truncate text-sm whitespace-pre-line">
-                            {member.note}
+                          <TableCell>
+                            <SizeCell postId={postId} registration={registration} />
                           </TableCell>
-                          <TableCell>{lastSeen(member)}</TableCell>
+                          <TableCell className="max-w-96 truncate text-sm whitespace-pre-line">
+                            {registration.member.note}
+                          </TableCell>
+                          <TableCell>{lastSeen(registration)}</TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              aria-label={`Remove ${
+                                registration.member.name || registration.member.email
+                              }`}
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                removeRsvp.mutate(
+                                  { memberId: registration.member.id },
+                                  {
+                                    onError: () => toast.error('Failed to remove registration'),
+                                  },
+                                )
+                              }
+                            >
+                              <LucideIcon.Trash2 className="size-4" />
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
