@@ -59,6 +59,11 @@ module.exports = function apiRoutes() {
 
   router.put('/frontmatter/:id', mw.authAdminApi, http(api.frontmatter.edit));
 
+  // ## RSVP event registrations (local fork feature)
+  router.get('/rsvp/:post_id', mw.authAdminApi, http(api.rsvp.browse));
+  router.put('/rsvp/:post_id/:member_id', mw.authAdminApi, http(api.rsvp.edit));
+  router.delete('/rsvp/:post_id/:member_id', mw.authAdminApi, http(api.rsvp.destroy));
+
   router.get('/mentions', mw.authAdminApi, http(api.mentions.browse));
 
   // Comments - browseAll must come before :id routes

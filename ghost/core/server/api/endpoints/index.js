@@ -299,6 +299,10 @@ module.exports = {
     return apiFramework.pipeline(require('./frontmatter'), localUtils);
   },
 
+  get rsvp() {
+    return apiFramework.pipeline(require('./rsvp'), localUtils);
+  },
+
   /**
    * Content API Controllers
    *

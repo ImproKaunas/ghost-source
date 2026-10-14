@@ -1,138 +1,113 @@
-const service = require('./service');
 const logging = require('@tryghost/logging');
-const models = require('../../../server/models');   
+const models = require('../../../server/models');
+const service = require('../../../server/services/rsvp');
 const constants = require('./constants');
 
-async function getRsvp(req, res) {
+// Every response carries the full state the theme client renders from:
+// the event's capacity situation and the member's registration.
+async function buildResponse(post, member, settings, registration) {
+  const attendees = await service.getAttendeeCount(post.id);
+  const isLimited = settings.capacity !== -1;
+  const remaining = isLimited ? Math.max(settings.capacity - attendees, 0) : null;
 
-    const settings = await service.getRsvpSettings(req.post);
-    const label = await service.getLabel(settings.label);
-    const status = await service.hasLabel(req.member, label);
+  return {
+    event: {
+      id: post.id,
+      title: post.get('title'),
+      slug: post.get('slug'),
+      capacity: {
+        isLimited,
+        isFull: isLimited && remaining < 1,
+        remaining,
+      },
+      maxSize: settings.maxSize,
+    },
+    member: {
+      email: member.email,
+    },
+    rsvp: registration
+      ? { registered: true, size: registration.size }
+      : { registered: false, size: null },
+  };
+}
 
-    const isLimited = settings.capacity !== -1;
-    const isFull = isLimited ?
-        await service.getRsvpCount(label) >= settings.capacity :
-        false;
-
-    res.json({
-        event: {
-            id: req.post.id,
-            title: req.post.get('title'),
-            slug: req.post.get('slug'),
-            capacity: {
-                isLimited, 
-                isFull
-            }
-        },
-        member: {
-            email: req.member.email,
-        },
-        rsvp: status
+// The feedback rows are an activity trace on the member timeline; losing
+// one must not fail the registration it describes.
+async function recordFeedback(req, score) {
+  try {
+    await models.MemberFeedback.add({
+      member_id: req.member.id,
+      post_id: req.post.id,
+      score,
+      created_at: new Date(),
     });
+  } catch (error) {
+    logging.warn(`Unable to record rsvp feedback for member ${req.member.id}: ${error.message}`);
+  }
+}
+
+async function getRsvp(req, res) {
+  const settings = await service.getSettings(req.post);
+  const registration = await service.getRegistration(req.post.id, req.member.id);
+
+  res.json(await buildResponse(req.post, req.member, settings, registration));
 }
 
 async function addRsvp(req, res) {
-    const settings = await service.getRsvpSettings(req.post);
-    const label = await service.getLabel(settings.label);
-    const status = await service.hasLabel(req.member, label);
+  const settings = await service.getSettings(req.post);
+  const size = req.body && req.body.size !== undefined ? req.body.size : 1;
 
-    if (!status) {
-
-        if (settings.capacity !== -1) {
-            const count = await service.getRsvpCount(label);
-            if (count >= settings.capacity) {
-                return res.status(400).json({
-                    error: 'Capacity reached',
-                    message: 'Event is full.'
-                });
-            }
-        }
-
-        if (!await service.addLabel(req.member, label)) {
-            return res.status(500).json({
-                error: 'Server error',
-                message: 'Unable to add RSVP response.'
-            });
-        }
-
-        try {
-            // @ts-ignore
-            await models.MemberFeedback.add({
-                member_id: req.member.id,
-                post_id: req.post.id,
-                score: constants.FEEDBACK_SCORE.RSVP_ADDED,
-                created_at: new Date()
-            });
-        } catch(e) {
-            console.error('Error adding feedback', e);
-        }
-    }
-
-    res.json({
-        event: {
-            id: req.post.id,
-            title: req.post.get('title'),
-            slug: req.post.get('slug'),
-            capacity: {
-                isLimited: settings.capacity !== -1,
-                isFull: settings.capacity !== -1 && await service.getRsvpCount(label) >= settings.capacity
-            }
-        },
-        member: {
-            email: req.member.email,
-        },
-        rsvp: true
+  if (!Number.isInteger(size) || size < 1 || size > settings.maxSize) {
+    return res.status(400).json({
+      error: 'Invalid size',
+      message: `Party size must be between 1 and ${settings.maxSize}.`,
     });
+  }
+
+  const result = await service.register(req.post, req.member.id, settings, size);
+
+  if (result.full) {
+    return res.status(400).json({
+      error: 'Capacity reached',
+      message: 'Event is full.',
+      remaining: result.remaining,
+    });
+  }
+
+  if (result.created) {
+    await recordFeedback(req, constants.FEEDBACK_SCORE.RSVP_ADDED);
+  }
+
+  res.json(await buildResponse(req.post, req.member, settings, { size: result.size }));
 }
 
 async function removeRsvp(req, res) {
-    const settings = await service.getRsvpSettings(req.post);
-    const label = await service.getLabel(settings.label);
-    const status = await service.hasLabel(req.member, label);
+  const settings = await service.getSettings(req.post);
+  const result = await service.removeRegistration(req.post, req.member.id, settings);
 
-    if (status) {
-        
-        if (!await service.removeLabel(req.member, label)) {
-            if (!await service.addLabel(req.member, label)) {
-                return res.status(500).json({
-                    error: 'Server error',
-                    message: 'Unable to remove RSVP response.'
-                });
-            }
-        }
+  if (result.removed) {
+    await recordFeedback(req, constants.FEEDBACK_SCORE.RSVP_REMOVED);
+  }
 
-        try {
-        // @ts-ignore
-            await models.MemberFeedback.add({
-                member_id: req.member.id,
-                post_id: req.post.id,
-                score: constants.FEEDBACK_SCORE.RSVP_REMOVED,
-                created_at: new Date()
-            });
-        } catch(e) {
-            console.error('Error adding feedback', e);
-        }   
+  res.json(await buildResponse(req.post, req.member, settings, null));
+}
+
+function controller(fn) {
+  return async function handle(req, res) {
+    try {
+      await fn(req, res);
+    } catch (error) {
+      logging.error(`RSVP request failed for post ${req.post && req.post.id}:`, error);
+      res.status(500).json({
+        error: 'Server error',
+        message: 'Unable to process RSVP request.',
+      });
     }
-
-    res.json({
-        event: {
-            id: req.post.id,
-            title: req.post.get('title'),
-            slug: req.post.get('slug'),
-            capacity: {
-                isLimited: settings.capacity !== -1,
-                isFull: settings.capacity !== -1 && await service.getRsvpCount(label) >= settings.capacity
-            }
-        },
-        member: {
-            email: req.member.email,
-        },
-        rsvp: false
-    });
+  };
 }
 
 module.exports = {
-    getRsvp,
-    addRsvp,
-    removeRsvp,
-}; 
+  getRsvp: controller(getRsvp),
+  addRsvp: controller(addRsvp),
+  removeRsvp: controller(removeRsvp),
+};

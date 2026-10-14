@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const registerRoutes = require('../../../../../core/frontend/apps/rsvp/routes');
-const service = require('../../../../../core/frontend/apps/rsvp/service');
+const service = require('../../../../../core/server/services/rsvp');
 const models = require('../../../../../core/server/models');
 
 describe('RSVP Routes', function () {
@@ -24,8 +24,9 @@ describe('RSVP Routes', function () {
         for (const method of ['get', 'post', 'delete']) {
             sinon.assert.calledOnce(siteApp[method]);
             assert.equal(siteApp[method].firstCall.args[0], '/rsvp/:slug');
-            // member session loader + member guard + post guard + controller
-            assert.equal(siteApp[method].firstCall.args.length, 5);
+            // member session loader + member guard + post guard + controller,
+            // POST additionally parses its JSON body (the party size)
+            assert.equal(siteApp[method].firstCall.args.length, method === 'post' ? 6 : 5);
         }
     });
 
