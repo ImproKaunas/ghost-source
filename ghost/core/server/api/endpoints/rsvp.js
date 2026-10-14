@@ -16,6 +16,26 @@ async function loadPost(frame) {
   return post;
 }
 
+async function loadMember(frame) {
+  const member = await models.Member.findOne({ id: frame.options.member_id });
+  if (!member) {
+    throw new errors.NotFoundError({ message: 'Member not found.' });
+  }
+  return member;
+}
+
+// standard Ghost body shape: {rsvp: [{size}]}
+function requestedSize(frame) {
+  const row = Array.isArray(frame.data.rsvp) ? frame.data.rsvp[0] : frame.data.rsvp;
+  const size = row ? row.size : undefined;
+  if (!Number.isInteger(size) || size < 0 || size > rsvpService.MAX_SIZE) {
+    throw new errors.ValidationError({
+      message: `size must be an integer between 0 and ${rsvpService.MAX_SIZE}.`,
+    });
+  }
+  return size;
+}
+
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
   docName: 'rsvp',
@@ -64,20 +84,9 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      // standard Ghost body shape: {rsvp: [{size}]}
-      const row = Array.isArray(frame.data.rsvp) ? frame.data.rsvp[0] : frame.data.rsvp;
-      const size = row && row.size;
-      if (!Number.isInteger(size) || size < 0 || size > rsvpService.MAX_SIZE) {
-        throw new errors.ValidationError({
-          message: `size must be an integer between 0 and ${rsvpService.MAX_SIZE}.`,
-        });
-      }
-
+      const size = requestedSize(frame);
       const post = await loadPost(frame);
-      const member = await models.Member.findOne({ id: frame.options.member_id });
-      if (!member) {
-        throw new errors.NotFoundError({ message: 'Member not found.' });
-      }
+      const member = await loadMember(frame);
 
       const settings = await rsvpService.getSettings(post);
       await rsvpService.setRegistration(post, member.id, settings, size);

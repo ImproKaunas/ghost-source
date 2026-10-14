@@ -15,41 +15,56 @@ module.exports = createTransactionalMigration(
       .where('tags.slug', 'hash-rsvp')
       .select('posts.id', 'posts.slug', 'posts_meta.frontmatter');
 
-    let imported = 0;
-    for (const post of posts) {
-      let labelName = `rsvp:${post.slug}`;
+    const labelNameFor = (post) => {
+      const fallback = `rsvp:${post.slug}`;
       try {
-        labelName = JSON.parse(post.frontmatter).rsvp.label || labelName;
+        return JSON.parse(post.frontmatter).rsvp.label || fallback;
       } catch (err) {
         // no frontmatter, no rsvp key or malformed JSON — the default name stands
+        return fallback;
       }
+    };
 
-      const label = await connection('labels').where('name', labelName).first('id');
-      if (!label) {
-        continue;
-      }
+    const labels = await connection('labels')
+      .whereIn('name', [...new Set(posts.map(labelNameFor))])
+      .select('id', 'name');
+    const labelIdByName = new Map(labels.map((label) => [label.name, label.id]));
 
-      const memberIds = await connection('members_labels')
-        .where('label_id', label.id)
-        .pluck('member_id');
-      const registered = await connection('rsvp').where('post_id', post.id).pluck('member_id');
-      const missing = memberIds.filter((memberId) => !registered.includes(memberId));
+    const memberships = await connection('members_labels')
+      .whereIn(
+        'label_id',
+        labels.map((label) => label.id),
+      )
+      .select('label_id', 'member_id');
 
-      if (missing.length) {
-        await connection('rsvp').insert(
-          missing.map((memberId) => ({
-            id: ObjectID().toHexString(),
-            post_id: post.id,
-            member_id: memberId,
-            size: 1,
-            created_at: new Date(),
-          })),
-        );
-        imported += missing.length;
-      }
+    const registered = new Set(
+      (await connection('rsvp').select('post_id', 'member_id')).map(
+        (row) => `${row.post_id}:${row.member_id}`,
+      ),
+    );
+
+    const rows = posts.flatMap((post) => {
+      const labelId = labelIdByName.get(labelNameFor(post));
+      return memberships
+        .filter(
+          (membership) =>
+            membership.label_id === labelId &&
+            !registered.has(`${post.id}:${membership.member_id}`),
+        )
+        .map((membership) => ({
+          id: ObjectID().toHexString(),
+          post_id: post.id,
+          member_id: membership.member_id,
+          size: 1,
+          created_at: new Date(),
+        }));
+    });
+
+    if (rows.length) {
+      await connection.batchInsert('rsvp', rows);
     }
 
-    logging.info(`Imported ${imported} label-based registrations for ${posts.length} rsvp posts`);
+    logging.info(`Imported ${rows.length} label-based registrations for ${posts.length} rsvp posts`);
   },
   async function down() {
     // The imported rows go down with the table (previous migration); the
