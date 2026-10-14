@@ -1,5 +1,4 @@
 const models = require('../../models');
-const errors = require('@tryghost/errors');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
