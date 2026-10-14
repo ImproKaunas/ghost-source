@@ -73,7 +73,7 @@ describe('RSVP Service', function () {
 
       assert.deepEqual(await service.getSettings(post), {
         capacity: -1,
-        maxSize: 1,
+        maxParty: 1,
         label: 'rsvp:no-frontmatter-post',
       });
     });
@@ -81,20 +81,20 @@ describe('RSVP Service', function () {
     it('merges rsvp frontmatter over the defaults, accepting stringly numbers', async function () {
       const post = await createPost({ slug: 'frontmatter-post' });
       // scripted frontmatter (tools/) writes capacity as a string
-      await setFrontmatter(post, JSON.stringify({ rsvp: { capacity: '12', maxSize: 3 } }));
+      await setFrontmatter(post, JSON.stringify({ rsvp: { capacity: '12', maxParty: 3 } }));
 
       assert.deepEqual(await service.getSettings(post), {
         capacity: 12,
-        maxSize: 3,
+        maxParty: 3,
         label: 'rsvp:frontmatter-post',
       });
     });
 
-    it('clamps maxSize into 1..MAX_SIZE', async function () {
+    it('clamps maxParty into 1..MAX_PARTY', async function () {
       const post = await createPost({ slug: 'clamped-post' });
-      await setFrontmatter(post, JSON.stringify({ rsvp: { maxSize: 99 } }));
+      await setFrontmatter(post, JSON.stringify({ rsvp: { maxParty: 99 } }));
 
-      assert.equal((await service.getSettings(post)).maxSize, service.MAX_SIZE);
+      assert.equal((await service.getSettings(post)).maxParty, service.MAX_PARTY);
     });
 
     it('falls back to defaults on malformed frontmatter JSON', async function () {
@@ -103,7 +103,7 @@ describe('RSVP Service', function () {
 
       assert.deepEqual(await service.getSettings(post), {
         capacity: -1,
-        maxSize: 1,
+        maxParty: 1,
         label: 'rsvp:broken-frontmatter-post',
       });
     });
@@ -120,15 +120,15 @@ describe('RSVP Service', function () {
 
       // register
       let result = await service.register(post, member.id, settings, 1);
-      assert.deepEqual(result, { created: true, size: 1 });
-      assert.equal((await service.getRegistration(post.id, member.id)).size, 1);
+      assert.deepEqual(result, { created: true, party: 1 });
+      assert.equal((await service.getRegistration(post.id, member.id)).party, 1);
       assert.equal(await service.getAttendeeCount(post.id), 1);
       assert.ok((await memberLabelNames(member.id)).includes('rsvp:lifecycle-event'));
 
       // resize (idempotent registration with a new party size)
       result = await service.register(post, member.id, settings, 3);
-      assert.deepEqual(result, { created: false, size: 3 });
-      assert.equal((await service.getRegistration(post.id, member.id)).size, 3);
+      assert.deepEqual(result, { created: false, party: 3 });
+      assert.equal((await service.getRegistration(post.id, member.id)).party, 3);
       assert.equal(await service.getAttendeeCount(post.id), 3);
 
       // cancel deletes the row outright and drops the label
@@ -149,14 +149,14 @@ describe('RSVP Service', function () {
 
     it('enforces capacity against the sum of sizes', async function () {
       const post = await createPost({ slug: 'capacity-event' });
-      await setFrontmatter(post, JSON.stringify({ rsvp: { capacity: 5, maxSize: 5 } }));
+      await setFrontmatter(post, JSON.stringify({ rsvp: { capacity: 5, maxParty: 5 } }));
       const settings = await service.getSettings(post);
       const anna = await createMember('capacity-anna@example.com');
       const bernard = await createMember('capacity-bernard@example.com');
 
       assert.deepEqual(await service.register(post, anna.id, settings, 3), {
         created: true,
-        size: 3,
+        party: 3,
       });
 
       // 2 seats left: a party of 3 does not fit, a party of 2 does
@@ -166,7 +166,7 @@ describe('RSVP Service', function () {
       });
       assert.deepEqual(await service.register(post, bernard.id, settings, 2), {
         created: true,
-        size: 2,
+        party: 2,
       });
       assert.equal(await service.getAttendeeCount(post.id), 5);
 
@@ -174,7 +174,7 @@ describe('RSVP Service', function () {
       // growing past the free seats is not
       assert.deepEqual(await service.register(post, anna.id, settings, 2), {
         created: false,
-        size: 2,
+        party: 2,
       });
       assert.deepEqual(await service.register(post, anna.id, settings, 4), {
         full: true,
@@ -204,7 +204,7 @@ describe('RSVP Service', function () {
   });
 
   describe('staff overrides', function () {
-    it('upserts any size without a capacity check, including ghost attendance', async function () {
+    it('upserts any party without a capacity check, including ghost attendance', async function () {
       const post = await createPost({ slug: 'override-event' });
       await setFrontmatter(post, JSON.stringify({ rsvp: { capacity: 1 } }));
       const settings = await service.getSettings(post);
@@ -214,7 +214,7 @@ describe('RSVP Service', function () {
       // ghost attendance: registered (and labelled) but filling no seat
       assert.deepEqual(await service.setRegistration(post, watcher.id, settings, 0), {
         created: true,
-        size: 0,
+        party: 0,
       });
       assert.equal(await service.getAttendeeCount(post.id), 0);
       assert.ok((await memberLabelNames(watcher.id)).includes('rsvp:override-event'));
@@ -222,7 +222,7 @@ describe('RSVP Service', function () {
       // staff may oversell a full event on purpose
       assert.deepEqual(await service.setRegistration(post, crowd.id, settings, 4), {
         created: true,
-        size: 4,
+        party: 4,
       });
       assert.equal(await service.getAttendeeCount(post.id), 4);
     });
@@ -245,7 +245,7 @@ describe('RSVP Service', function () {
       const roster = await service.getRoster(post.id);
       assert.equal(roster.length, 2);
       assert.equal(roster[0].member.email, 'roster-early@example.com');
-      assert.equal(roster[0].size, 2);
+      assert.equal(roster[0].party, 2);
       assert.equal(roster[0].member.name, 'roster-early');
       // computed like the members API does (null when Gravatar is privacy-disabled)
       assert.ok('avatar_image' in roster[0].member);
@@ -296,7 +296,7 @@ describe('RSVP Service', function () {
 
       const plainRows = await knex('rsvp').where('post_id', plainPost.id);
       assert.deepEqual(
-        plainRows.map((row) => [row.member_id, row.size]),
+        plainRows.map((row) => [row.member_id, row.party]),
         [[one.id, 1]],
       );
       const overriddenRows = await knex('rsvp').where('post_id', overriddenPost.id).orderBy('member_id');

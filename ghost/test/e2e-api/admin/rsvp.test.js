@@ -58,11 +58,11 @@ describe('RSVP Admin API', function () {
     // staff registers two members, one with a party of three
     await agent
       .put(`rsvp/${post.id}/${anna.id}/`)
-      .body({ rsvp: [{ size: 3 }] })
+      .body({ rsvp: [{ party: 3 }] })
       .expectStatus(200);
     await agent
       .put(`rsvp/${post.id}/${bernard.id}/`)
-      .body({ rsvp: [{ size: 1 }] })
+      .body({ rsvp: [{ party: 1 }] })
       .expectStatus(200);
 
     // both got the projection label
@@ -74,13 +74,13 @@ describe('RSVP Admin API', function () {
     assert.equal(res.body.rsvp.length, 2);
     assert.deepEqual(res.body.meta, { registrations: 2, attendees: 4 });
     const annaRow = res.body.rsvp.find((row) => row.member.email === 'admin-anna@example.com');
-    assert.equal(annaRow.size, 3);
+    assert.equal(annaRow.party, 3);
     assert.equal(annaRow.member.name, 'admin-anna');
     assert.ok('avatar_image' in annaRow.member);
 
     // resize to a ghost attendance: emailable, but no seat
-    res = await agent.put(`rsvp/${post.id}/${anna.id}/`).body({ rsvp: [{ size: 0 }] }).expectStatus(200);
-    assert.equal(res.body.rsvp[0].size, 0);
+    res = await agent.put(`rsvp/${post.id}/${anna.id}/`).body({ rsvp: [{ party: 0 }] }).expectStatus(200);
+    assert.equal(res.body.rsvp[0].party, 0);
     res = await agent.get(`rsvp/${post.id}/`).expectStatus(200);
     assert.deepEqual(res.body.meta, { registrations: 2, attendees: 1 });
     assert.ok((await memberLabelNames(anna.id)).includes('rsvp:admin-roster-event'));
@@ -99,26 +99,26 @@ describe('RSVP Admin API', function () {
     );
     const member = await createMember('admin-oversell@example.com');
 
-    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ size: 5 }] }).expectStatus(200);
+    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: 5 }] }).expectStatus(200);
 
     const res = await agent.get(`rsvp/${post.id}/`).expectStatus(200);
     assert.deepEqual(res.body.meta, { registrations: 1, attendees: 5 });
   });
 
-  it('validates the size and the resources', async function () {
+  it('validates the party and the resources', async function () {
     const post = await createRsvpPost('admin-validation-event');
     const member = await createMember('admin-validation@example.com');
 
-    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ size: 11 }] }).expectStatus(422);
-    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ size: -1 }] }).expectStatus(422);
-    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ size: '2' }] }).expectStatus(422);
+    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: 11 }] }).expectStatus(422);
+    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: -1 }] }).expectStatus(422);
+    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: '2' }] }).expectStatus(422);
     await agent
       .put(`rsvp/${ObjectId().toHexString()}/${member.id}/`)
-      .body({ rsvp: [{ size: 1 }] })
+      .body({ rsvp: [{ party: 1 }] })
       .expectStatus(404);
     await agent
       .put(`rsvp/${post.id}/${ObjectId().toHexString()}/`)
-      .body({ rsvp: [{ size: 1 }] })
+      .body({ rsvp: [{ party: 1 }] })
       .expectStatus(404);
     await agent.get(`rsvp/${ObjectId().toHexString()}/`).expectStatus(404);
   });

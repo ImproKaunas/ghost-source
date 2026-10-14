@@ -33,10 +33,10 @@ describe('RSVP Controllers', function () {
 
     sinon
       .stub(service, 'getSettings')
-      .resolves({ capacity: -1, maxSize: 1, label: 'rsvp:my-event' });
+      .resolves({ capacity: -1, maxParty: 1, label: 'rsvp:my-event' });
     sinon.stub(service, 'getRegistration').resolves(undefined);
     sinon.stub(service, 'getAttendeeCount').resolves(0);
-    sinon.stub(service, 'register').resolves({ created: true, size: 1 });
+    sinon.stub(service, 'register').resolves({ created: true, party: 1 });
     sinon.stub(service, 'removeRegistration').resolves({ removed: true });
 
     feedbackAddStub = sinon.stub(models.MemberFeedback, 'add').resolves({});
@@ -58,23 +58,23 @@ describe('RSVP Controllers', function () {
           title: 'My Event',
           slug: 'my-event',
           capacity: { isLimited: false, isFull: false, remaining: null },
-          maxSize: 1,
+          maxParty: 1,
         },
         member: { email: 'member@example.com' },
-        rsvp: { registered: false, size: null },
+        rsvp: { registered: false, party: null },
       });
     });
 
-    it('returns the registration size when the member is registered', async function () {
-      service.getRegistration.resolves({ id: 'rsvp-1', size: 3 });
+    it('returns the registration party when the member is registered', async function () {
+      service.getRegistration.resolves({ id: 'rsvp-1', party: 3 });
 
       await controllers.getRsvp(req, res);
 
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, size: 3 });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, party: 3 });
     });
 
     it('reports full capacity when the seats are taken', async function () {
-      service.getSettings.resolves({ capacity: 2, maxSize: 1, label: 'rsvp:my-event' });
+      service.getSettings.resolves({ capacity: 2, maxParty: 1, label: 'rsvp:my-event' });
       service.getAttendeeCount.resolves(2);
 
       await controllers.getRsvp(req, res);
@@ -87,7 +87,7 @@ describe('RSVP Controllers', function () {
     });
 
     it('reports the remaining seats for limited events under capacity', async function () {
-      service.getSettings.resolves({ capacity: 5, maxSize: 1, label: 'rsvp:my-event' });
+      service.getSettings.resolves({ capacity: 5, maxParty: 1, label: 'rsvp:my-event' });
       service.getAttendeeCount.resolves(2);
 
       await controllers.getRsvp(req, res);
@@ -99,8 +99,8 @@ describe('RSVP Controllers', function () {
       });
     });
 
-    it('counts a party-size registration against the remaining seats', async function () {
-      service.getSettings.resolves({ capacity: 10, maxSize: 4, label: 'rsvp:my-event' });
+    it('counts a multi-seat party against the remaining seats', async function () {
+      service.getSettings.resolves({ capacity: 10, maxParty: 4, label: 'rsvp:my-event' });
       service.getAttendeeCount.resolves(7);
 
       await controllers.getRsvp(req, res);
@@ -110,7 +110,7 @@ describe('RSVP Controllers', function () {
         isFull: false,
         remaining: 3,
       });
-      assert.equal(res.json.firstCall.args[0].event.maxSize, 4);
+      assert.equal(res.json.firstCall.args[0].event.maxParty, 4);
     });
 
     it('responds with 500 when the service fails', async function () {
@@ -125,14 +125,14 @@ describe('RSVP Controllers', function () {
   });
 
   describe('addRsvp', function () {
-    it('registers with size 1 by default and records feedback', async function () {
+    it('registers with party 1 by default and records feedback', async function () {
       await controllers.addRsvp(req, res);
 
       sinon.assert.calledOnceWithExactly(
         service.register,
         req.post,
         'member-1',
-        { capacity: -1, maxSize: 1, label: 'rsvp:my-event' },
+        { capacity: -1, maxParty: 1, label: 'rsvp:my-event' },
         1,
       );
       sinon.assert.calledOnce(feedbackAddStub);
@@ -141,34 +141,34 @@ describe('RSVP Controllers', function () {
         post_id: 'post-1',
         score: constants.FEEDBACK_SCORE.RSVP_ADDED,
       });
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, size: 1 });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, party: 1 });
     });
 
-    it('passes the requested party size through to the service', async function () {
-      service.getSettings.resolves({ capacity: -1, maxSize: 5, label: 'rsvp:my-event' });
-      service.register.resolves({ created: true, size: 3 });
-      req.body = { size: 3 };
+    it('passes the requested party through to the service', async function () {
+      service.getSettings.resolves({ capacity: -1, maxParty: 5, label: 'rsvp:my-event' });
+      service.register.resolves({ created: true, party: 3 });
+      req.body = { party: 3 };
 
       await controllers.addRsvp(req, res);
 
       assert.equal(service.register.firstCall.args[3], 3);
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, size: 3 });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, party: 3 });
     });
 
-    it('rejects sizes above maxSize with 400', async function () {
-      service.getSettings.resolves({ capacity: -1, maxSize: 2, label: 'rsvp:my-event' });
-      req.body = { size: 3 };
+    it('rejects sizes above maxParty with 400', async function () {
+      service.getSettings.resolves({ capacity: -1, maxParty: 2, label: 'rsvp:my-event' });
+      req.body = { party: 3 };
 
       await controllers.addRsvp(req, res);
 
       sinon.assert.calledOnceWithExactly(res.status, 400);
-      assert.equal(res.json.firstCall.args[0].error, 'Invalid size');
+      assert.equal(res.json.firstCall.args[0].error, 'Invalid party');
       sinon.assert.notCalled(service.register);
     });
 
     it('rejects non-positive and non-integer sizes with 400', async function () {
-      for (const size of [0, -1, 1.5, '2', null]) {
-        req.body = { size };
+      for (const party of [0, -1, 1.5, '2', null]) {
+        req.body = { party };
         await controllers.addRsvp(req, res);
       }
 
@@ -190,12 +190,12 @@ describe('RSVP Controllers', function () {
     });
 
     it('records no feedback when an existing registration is resized', async function () {
-      service.register.resolves({ created: false, size: 2 });
+      service.register.resolves({ created: false, party: 2 });
 
       await controllers.addRsvp(req, res);
 
       sinon.assert.notCalled(feedbackAddStub);
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, size: 2 });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, party: 2 });
     });
 
     it('still succeeds when feedback recording fails', async function () {
@@ -205,7 +205,7 @@ describe('RSVP Controllers', function () {
       await controllers.addRsvp(req, res);
 
       sinon.assert.neverCalledWith(res.status, 500);
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, size: 1 });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: true, party: 1 });
     });
 
     it('responds with 500 when registering fails', async function () {
@@ -227,7 +227,7 @@ describe('RSVP Controllers', function () {
         service.removeRegistration,
         req.post,
         'member-1',
-        { capacity: -1, maxSize: 1, label: 'rsvp:my-event' },
+        { capacity: -1, maxParty: 1, label: 'rsvp:my-event' },
       );
       sinon.assert.calledOnce(feedbackAddStub);
       sinon.assert.match(feedbackAddStub.firstCall.args[0], {
@@ -235,7 +235,7 @@ describe('RSVP Controllers', function () {
         post_id: 'post-1',
         score: constants.FEEDBACK_SCORE.RSVP_REMOVED,
       });
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: false, size: null });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: false, party: null });
     });
 
     it('is idempotent when the member has no registration', async function () {
@@ -244,7 +244,7 @@ describe('RSVP Controllers', function () {
       await controllers.removeRsvp(req, res);
 
       sinon.assert.notCalled(feedbackAddStub);
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: false, size: null });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: false, party: null });
     });
 
     it('still succeeds when feedback recording fails', async function () {
@@ -254,7 +254,7 @@ describe('RSVP Controllers', function () {
       await controllers.removeRsvp(req, res);
 
       sinon.assert.neverCalledWith(res.status, 500);
-      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: false, size: null });
+      assert.deepEqual(res.json.firstCall.args[0].rsvp, { registered: false, party: null });
     });
 
     it('responds with 500 when removal fails', async function () {

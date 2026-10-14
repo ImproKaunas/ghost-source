@@ -18,7 +18,7 @@ module.exports = addTable('rsvp', {
     references: 'members.id',
     cascadeDelete: true,
   },
-  size: { type: 'integer', nullable: false, unsigned: true, defaultTo: 1 },
+  party: { type: 'integer', nullable: false, unsigned: true, defaultTo: 1 },
   created_at: { type: 'dateTime', nullable: false },
   updated_at: { type: 'dateTime', nullable: true },
   '@@UNIQUE_CONSTRAINTS@@': [['post_id', 'member_id']],

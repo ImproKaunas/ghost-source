@@ -4,7 +4,7 @@ import { useFetchApi } from '@tryghost/admin-x-framework/hooks';
 
 /**
  * Hooks for the staff RSVP endpoints (local fork feature): the registration
- * roster of an event post, size overrides and removals. `size` is the seats
+ * roster of an event post, party overrides and removals. `party` is the seats
  * a registration fills — 0 is a "ghost attendance" that stays on the email
  * label without taking a seat, and staff writes are exempt from the
  * capacity check members face.
@@ -12,7 +12,7 @@ import { useFetchApi } from '@tryghost/admin-x-framework/hooks';
 
 export interface RsvpRegistration {
   id: string;
-  size: number;
+  party: number;
   created_at: string;
   updated_at: string | null;
   member: {
@@ -45,15 +45,15 @@ export function useRsvpRoster(postId: string, { enabled = true }: { enabled?: bo
   });
 }
 
-export function useSaveRsvpSize(postId: string) {
+export function useSaveRsvpParty(postId: string) {
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ memberId, size }: { memberId: string; size: number }) =>
+    mutationFn: ({ memberId, party }: { memberId: string; party: number }) =>
       fetchApi(apiUrl(`/rsvp/${postId}/${memberId}/`), {
         method: 'PUT',
-        body: JSON.stringify({ rsvp: [{ size }] }),
+        body: JSON.stringify({ rsvp: [{ party }] }),
       }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: rosterQueryKey(postId) }),
   });

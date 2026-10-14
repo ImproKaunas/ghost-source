@@ -20,14 +20,14 @@ async function buildResponse(post, member, settings, registration) {
         isFull: isLimited && remaining < 1,
         remaining,
       },
-      maxSize: settings.maxSize,
+      maxParty: settings.maxParty,
     },
     member: {
       email: member.email,
     },
     rsvp: registration
-      ? { registered: true, size: registration.size }
-      : { registered: false, size: null },
+      ? { registered: true, party: registration.party }
+      : { registered: false, party: null },
   };
 }
 
@@ -55,16 +55,16 @@ async function getRsvp(req, res) {
 
 async function addRsvp(req, res) {
   const settings = await service.getSettings(req.post);
-  const size = req.body && req.body.size !== undefined ? req.body.size : 1;
+  const party = req.body && req.body.party !== undefined ? req.body.party : 1;
 
-  if (!Number.isInteger(size) || size < 1 || size > settings.maxSize) {
+  if (!Number.isInteger(party) || party < 1 || party > settings.maxParty) {
     return res.status(400).json({
-      error: 'Invalid size',
-      message: `Party size must be between 1 and ${settings.maxSize}.`,
+      error: 'Invalid party',
+      message: `Party size must be between 1 and ${settings.maxParty}.`,
     });
   }
 
-  const result = await service.register(req.post, req.member.id, settings, size);
+  const result = await service.register(req.post, req.member.id, settings, party);
 
   if (result.full) {
     return res.status(400).json({
@@ -78,7 +78,7 @@ async function addRsvp(req, res) {
     await recordFeedback(req, constants.FEEDBACK_SCORE.RSVP_ADDED);
   }
 
-  res.json(await buildResponse(req.post, req.member, settings, { size: result.size }));
+  res.json(await buildResponse(req.post, req.member, settings, { party: result.party }));
 }
 
 async function removeRsvp(req, res) {

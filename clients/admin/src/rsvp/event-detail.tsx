@@ -28,13 +28,13 @@ import { parseRsvpSettings, type RsvpPost, type RsvpSettings } from './frontmatt
 import {
   useRemoveRsvp,
   useRsvpRoster,
-  useSaveRsvpSize,
+  useSaveRsvpParty,
   type RsvpRegistration,
 } from './use-rsvp';
 
 // The widest registration the public API accepts (the member plus nine
 // companions); staff overrides are clamped to the same ceiling.
-const MAX_SIZE = 10;
+const MAX_PARTY = 10;
 
 const lastSeen = (registration: RsvpRegistration) =>
   registration.member.last_seen_at
@@ -53,7 +53,7 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
   const [capacity, setCapacity] = useState(initial.capacity?.toString() ?? '');
-  const [maxSize, setMaxSize] = useState(initial.maxSize?.toString() ?? '');
+  const [maxParty, setMaxParty] = useState(initial.maxParty?.toString() ?? '');
   const [label, setLabel] = useState(initial.label ?? '');
   const [saving, setSaving] = useState(false);
 
@@ -62,8 +62,8 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
     if (capacity.trim() !== '') {
       rsvp.capacity = Number(capacity);
     }
-    if (maxSize.trim() !== '') {
-      rsvp.maxSize = Number(maxSize);
+    if (maxParty.trim() !== '') {
+      rsvp.maxParty = Number(maxParty);
     }
     if (label.trim() !== '') {
       rsvp.label = label.trim();
@@ -112,15 +112,15 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
           />
         </Stack>
         <Stack className="px-5 py-4" gap="sm">
-          <Label htmlFor="rsvp-max-size">Max party size</Label>
+          <Label htmlFor="rsvp-max-party">Max party size</Label>
           <Input
-            id="rsvp-max-size"
-            max={MAX_SIZE.toString()}
+            id="rsvp-max-party"
+            max={MAX_PARTY.toString()}
             min="1"
             placeholder="1"
             type="number"
-            value={maxSize}
-            onChange={(e) => setMaxSize(e.target.value)}
+            value={maxParty}
+            onChange={(e) => setMaxParty(e.target.value)}
           />
         </Stack>
         <Stack className="px-5 py-4" gap="sm">
@@ -143,33 +143,33 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
 };
 
 /**
- * Inline editor for a registration's size. Saves as the value changes
- * (every write is an idempotent upsert) and falls back to the stored size
+ * Inline editor for a registration's party. Saves as the value changes
+ * (every write is an idempotent upsert) and falls back to the stored party
  * on blur when the field holds something unsendable. Size 0 is a "ghost
  * attendance": on the email label without filling a seat.
  */
-const SizeCell: React.FC<{ postId: string; registration: RsvpRegistration }> = ({
+const PartyCell: React.FC<{ postId: string; registration: RsvpRegistration }> = ({
   postId,
   registration,
 }) => {
-  const save = useSaveRsvpSize(postId);
-  const [value, setValue] = useState(registration.size.toString());
+  const save = useSaveRsvpParty(postId);
+  const [value, setValue] = useState(registration.party.toString());
 
   useEffect(() => {
-    setValue(registration.size.toString());
-  }, [registration.size]);
+    setValue(registration.party.toString());
+  }, [registration.party]);
 
   const commit = (raw: string) => {
     if (raw.trim() === '') {
       // mid-edit (cleared to retype) — Number('') would be a ghost attendance
       return;
     }
-    const size = Number(raw);
-    if (!Number.isInteger(size) || size < 0 || size > MAX_SIZE || size === registration.size) {
+    const party = Number(raw);
+    if (!Number.isInteger(party) || party < 0 || party > MAX_PARTY || party === registration.party) {
       return;
     }
     save.mutate(
-      { memberId: registration.member.id, size },
+      { memberId: registration.member.id, party },
       { onError: () => toast.error('Failed to update party size') },
     );
   };
@@ -178,11 +178,11 @@ const SizeCell: React.FC<{ postId: string; registration: RsvpRegistration }> = (
     <Input
       aria-label={`Party size of ${registration.member.name || registration.member.email}`}
       className="w-18"
-      max={MAX_SIZE.toString()}
+      max={MAX_PARTY.toString()}
       min="0"
       type="number"
       value={value}
-      onBlur={() => setValue(registration.size.toString())}
+      onBlur={() => setValue(registration.party.toString())}
       onChange={(e) => {
         setValue(e.target.value);
         commit(e.target.value);
@@ -303,7 +303,7 @@ const EventDetail: React.FC = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <SizeCell postId={postId} registration={registration} />
+                            <PartyCell postId={postId} registration={registration} />
                           </TableCell>
                           <TableCell className="max-w-96 truncate text-sm whitespace-pre-line">
                             {registration.member.note}
