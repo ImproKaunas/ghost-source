@@ -1,7 +1,7 @@
 const ghostBookshelf = require('./base');
 
 // Event registration (local fork feature): one row per member per event post.
-// `size` counts the seats the registration fills (see schema.js).
+// `party` counts the seats the registration fills (see schema.js).
 const Rsvp = ghostBookshelf.Model.extend({
   tableName: 'rsvp',
 

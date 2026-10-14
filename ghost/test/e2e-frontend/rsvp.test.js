@@ -65,24 +65,24 @@ describe('RSVP frontend routes', function () {
 
     let res = await site.get('/rsvp/e2e-event/').set('Cookie', memberCookie);
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: false, size: null });
+    assert.deepEqual(res.body.rsvp, { registered: false, party: null });
     assert.equal(res.body.event.slug, 'e2e-event');
-    assert.equal(res.body.event.maxSize, 1);
+    assert.equal(res.body.event.maxParty, 1);
     assert.deepEqual(res.body.event.capacity, { isLimited: false, isFull: false, remaining: null });
     assert.equal(res.body.member.email, 'rsvp-member@example.com');
 
     res = await site.post('/rsvp/e2e-event/').set('Cookie', memberCookie);
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: true, size: 1 });
+    assert.deepEqual(res.body.rsvp, { registered: true, party: 1 });
 
     // idempotent second add
     res = await site.post('/rsvp/e2e-event/').set('Cookie', memberCookie);
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: true, size: 1 });
+    assert.deepEqual(res.body.rsvp, { registered: true, party: 1 });
 
     const rows = await knex('rsvp').where('post_id', post.id);
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].size, 1);
+    assert.equal(rows[0].party, 1);
 
     // the label projection exists for email targeting
     const label = await models.Label.findOne({ name: 'rsvp:e2e-event' });
@@ -92,7 +92,7 @@ describe('RSVP frontend routes', function () {
 
     res = await site.delete('/rsvp/e2e-event/').set('Cookie', memberCookie);
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: false, size: null });
+    assert.deepEqual(res.body.rsvp, { registered: false, party: null });
 
     assert.equal((await knex('rsvp').where('post_id', post.id)).length, 0);
     const after = await knex('members_labels').where('label_id', label.id).count('id as c').first();
@@ -106,7 +106,7 @@ describe('RSVP frontend routes', function () {
     const otherCookie = await membersAgent.loginAs('rsvp-other@example.com');
     let res = await site.post('/rsvp/e2e-full-event/').set('Cookie', otherCookie);
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: true, size: 1 });
+    assert.deepEqual(res.body.rsvp, { registered: true, party: 1 });
 
     res = await site.get('/rsvp/e2e-full-event/').set('Cookie', memberCookie);
     assert.equal(res.status, 200);
@@ -118,10 +118,10 @@ describe('RSVP frontend routes', function () {
     assert.equal(res.body.remaining, 0);
   });
 
-  it('handles party-size registrations within capacity and maxSize', async function () {
+  it('handles party registrations within capacity and maxParty', async function () {
     await createRsvpPost(
       'e2e-party-event',
-      JSON.stringify({ rsvp: { capacity: 5, maxSize: 4 } }),
+      JSON.stringify({ rsvp: { capacity: 5, maxParty: 4 } }),
     );
     const otherCookie = await membersAgent.loginAs('rsvp-party-other@example.com');
 
@@ -129,17 +129,17 @@ describe('RSVP frontend routes', function () {
     let res = await site
       .post('/rsvp/e2e-party-event/')
       .set('Cookie', memberCookie)
-      .send({ size: 3 });
+      .send({ party: 3 });
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: true, size: 3 });
+    assert.deepEqual(res.body.rsvp, { registered: true, party: 3 });
     assert.deepEqual(res.body.event.capacity, { isLimited: true, isFull: false, remaining: 2 });
-    assert.equal(res.body.event.maxSize, 4);
+    assert.equal(res.body.event.maxParty, 4);
 
     // the next party of three no longer fits...
     res = await site
       .post('/rsvp/e2e-party-event/')
       .set('Cookie', otherCookie)
-      .send({ size: 3 });
+      .send({ party: 3 });
     assert.equal(res.status, 400);
     assert.equal(res.body.error, 'Capacity reached');
     assert.equal(res.body.remaining, 2);
@@ -148,35 +148,35 @@ describe('RSVP frontend routes', function () {
     res = await site
       .post('/rsvp/e2e-party-event/')
       .set('Cookie', otherCookie)
-      .send({ size: 2 });
+      .send({ party: 2 });
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: true, size: 2 });
+    assert.deepEqual(res.body.rsvp, { registered: true, party: 2 });
     assert.deepEqual(res.body.event.capacity, { isLimited: true, isFull: true, remaining: 0 });
 
     // resizing an existing registration frees seats
     res = await site
       .post('/rsvp/e2e-party-event/')
       .set('Cookie', memberCookie)
-      .send({ size: 1 });
+      .send({ party: 1 });
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body.rsvp, { registered: true, size: 1 });
+    assert.deepEqual(res.body.rsvp, { registered: true, party: 1 });
     assert.deepEqual(res.body.event.capacity, { isLimited: true, isFull: false, remaining: 2 });
   });
 
-  it('rejects sizes outside 1..maxSize', async function () {
-    await createRsvpPost('e2e-size-event', JSON.stringify({ rsvp: { maxSize: 4 } }));
+  it('rejects sizes outside 1..maxParty', async function () {
+    await createRsvpPost('e2e-invalid-party-event', JSON.stringify({ rsvp: { maxParty: 4 } }));
 
-    for (const size of [0, 7, 'three']) {
+    for (const party of [0, 7, 'three']) {
       const res = await site
-        .post('/rsvp/e2e-size-event/')
+        .post('/rsvp/e2e-invalid-party-event/')
         .set('Cookie', memberCookie)
-        .send({ size });
+        .send({ party });
       assert.equal(res.status, 400);
-      assert.equal(res.body.error, 'Invalid size');
+      assert.equal(res.body.error, 'Invalid party');
     }
 
     assert.equal((await knex('rsvp').whereIn('post_id', function () {
-      this.select('id').from('posts').where('slug', 'e2e-size-event');
+      this.select('id').from('posts').where('slug', 'e2e-invalid-party-event');
     })).length, 0);
   });
 });

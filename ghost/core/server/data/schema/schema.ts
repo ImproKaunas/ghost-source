@@ -2275,7 +2275,7 @@ const schema = {
     updated_at: { type: 'dateTime', nullable: true },
   },
   // Event registrations (local fork feature): one row per member per event
-  // post. `size` is the number of seats the registration fills, the member
+  // post. `party` is the number of seats the registration fills, the member
   // included — 1 by default, 1+X when they bring X companions, and 0 for a
   // "ghost attendance" that receives event email without taking a seat.
   rsvp: {
@@ -2294,7 +2294,7 @@ const schema = {
       references: 'members.id',
       cascadeDelete: true,
     },
-    size: { type: 'integer', nullable: false, unsigned: true, defaultTo: 1 },
+    party: { type: 'integer', nullable: false, unsigned: true, defaultTo: 1 },
     created_at: { type: 'dateTime', nullable: false },
     updated_at: { type: 'dateTime', nullable: true },
     '@@UNIQUE_CONSTRAINTS@@': [['post_id', 'member_id']],

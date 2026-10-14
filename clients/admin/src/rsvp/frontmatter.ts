@@ -11,10 +11,10 @@ import type { Post } from '@tryghost/admin-x-framework/api/posts';
 export type RsvpPost = Post & { frontmatter?: string | null };
 
 export interface RsvpSettings {
-  /** Maximum attendees (the sum of registration sizes); unset means unlimited. */
+  /** Maximum attendees (the sum of registration parties); unset means unlimited. */
   capacity?: number | string;
   /** Largest single registration a member may make; unset means 1 (no companions). */
-  maxSize?: number | string;
+  maxParty?: number | string;
   /** Attendee label, the email-targeting projection; unset means the default `rsvp:<slug>`. */
   label?: string;
 }

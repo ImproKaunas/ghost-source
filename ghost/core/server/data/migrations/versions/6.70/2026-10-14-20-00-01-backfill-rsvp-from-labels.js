@@ -4,7 +4,7 @@ const { createTransactionalMigration } = require('../../utils');
 
 // Until now a registration was a member label named `rsvp:<post-slug>`
 // (or the frontmatter `rsvp.label` override). Import those memberships
-// into the rsvp table as size-1 registrations. The labels are left in
+// into the rsvp table as single-seat registrations. The labels are left in
 // place: they live on as an email-targeting projection of the table.
 module.exports = createTransactionalMigration(
   async function up(connection) {
@@ -55,7 +55,7 @@ module.exports = createTransactionalMigration(
           id: ObjectID().toHexString(),
           post_id: post.id,
           member_id: membership.member_id,
-          size: 1,
+          party: 1,
           created_at: new Date(),
         }));
     });

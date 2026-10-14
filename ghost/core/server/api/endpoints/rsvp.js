@@ -3,8 +3,8 @@ const models = require('../../models');
 const rsvpService = require('../../services/rsvp');
 
 // Staff management of event registrations (local fork feature): the roster
-// behind the admin RSVP screens, plus per-member size overrides — including
-// size 0, a "ghost attendance" that gets event email but fills no seat —
+// behind the admin RSVP screens, plus per-member party overrides — including
+// party 0, a "ghost attendance" that gets event email but fills no seat —
 // and removals. Member self-service goes through the public frontend app
 // (frontend/apps/rsvp) instead, which enforces capacity.
 
@@ -24,16 +24,16 @@ async function loadMember(frame) {
   return member;
 }
 
-// standard Ghost body shape: {rsvp: [{size}]}
-function requestedSize(frame) {
+// standard Ghost body shape: {rsvp: [{party}]}
+function requestedParty(frame) {
   const row = Array.isArray(frame.data.rsvp) ? frame.data.rsvp[0] : frame.data.rsvp;
-  const size = row ? row.size : undefined;
-  if (!Number.isInteger(size) || size < 0 || size > rsvpService.MAX_SIZE) {
+  const party = row ? row.party : undefined;
+  if (!Number.isInteger(party) || party < 0 || party > rsvpService.MAX_PARTY) {
     throw new errors.ValidationError({
-      message: `size must be an integer between 0 and ${rsvpService.MAX_SIZE}.`,
+      message: `party must be an integer between 0 and ${rsvpService.MAX_PARTY}.`,
     });
   }
-  return size;
+  return party;
 }
 
 /** @type {import('@tryghost/api-framework').Controller} */
@@ -62,7 +62,7 @@ const controller = {
         data: registrations,
         meta: {
           registrations: registrations.length,
-          attendees: registrations.reduce((sum, registration) => sum + registration.size, 0),
+          attendees: registrations.reduce((sum, registration) => sum + registration.party, 0),
         },
       };
     },
@@ -84,12 +84,12 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      const size = requestedSize(frame);
+      const party = requestedParty(frame);
       const post = await loadPost(frame);
       const member = await loadMember(frame);
 
       const settings = await rsvpService.getSettings(post);
-      await rsvpService.setRegistration(post, member.id, settings, size);
+      await rsvpService.setRegistration(post, member.id, settings, party);
       return rsvpService.getRegistration(post.id, member.id);
     },
   },

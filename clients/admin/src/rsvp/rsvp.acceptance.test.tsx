@@ -16,7 +16,7 @@ const eventPost = (overrides = {}) =>
     slug: 'improvizacijos-dirbtuves',
     status: 'published',
     published_at: '2026-10-01T18:00:00.000Z',
-    frontmatter: JSON.stringify({ rsvp: { capacity: 14, maxSize: 3 } }),
+    frontmatter: JSON.stringify({ rsvp: { capacity: 14, maxParty: 3 } }),
     ...overrides,
   });
 
@@ -28,7 +28,7 @@ const registration = (
   registrationCount += 1;
   return {
     id: `registration-${registrationCount}`,
-    size: 1,
+    party: 1,
     created_at: '2026-09-30T12:00:00.000Z',
     updated_at: null,
     ...overrides,
@@ -48,7 +48,7 @@ const roster = (registrations: RsvpRegistration[]): RsvpRosterResponse => ({
   rsvp: registrations,
   meta: {
     registrations: registrations.length,
-    attendees: registrations.reduce((sum, row) => sum + row.size, 0),
+    attendees: registrations.reduce((sum, row) => sum + row.party, 0),
   },
 });
 
@@ -82,7 +82,7 @@ describe('RSVP events', () => {
       `/rsvp/${event.id}/`,
       roster([
         registration({ name: 'Jonas Jonaitis', email: 'jonas@example.com', note: 'vegetaras' }),
-        registration({ name: 'Greta Gretaitė', email: 'greta@example.com' }, { size: 3 }),
+        registration({ name: 'Greta Gretaitė', email: 'greta@example.com' }, { party: 3 }),
       ]),
     );
     await renderAdminApp(`/rsvp/${event.id}`);
@@ -120,7 +120,7 @@ describe('RSVP events', () => {
 
     await expect.poll(() => frontmatter.requests.length).toBe(1);
     const body = frontmatter.lastRequest?.body as { frontmatter: string };
-    expect(JSON.parse(body.frontmatter)).toEqual({ rsvp: { capacity: 20, maxSize: 5 } });
+    expect(JSON.parse(body.frontmatter)).toEqual({ rsvp: { capacity: 20, maxParty: 5 } });
   });
 
   it('resizes a registration through the rsvp endpoint', async () => {
@@ -129,14 +129,14 @@ describe('RSVP events', () => {
     const attendee = registration({ name: 'Jonas Jonaitis', email: 'jonas@example.com' });
     fakeAdminEndpoint('GET', `/rsvp/${event.id}/`, roster([attendee]));
     const resize = fakeAdminEndpoint('PUT', `/rsvp/${event.id}/${attendee.member.id}/`, {
-      rsvp: [{ ...attendee, size: 2 }],
+      rsvp: [{ ...attendee, party: 2 }],
     });
     await renderAdminApp(`/rsvp/${event.id}`);
 
     await page.getByLabelText('Party size of Jonas Jonaitis').fill('2');
 
     await expect.poll(() => resize.requests.length).toBe(1);
-    expect(resize.lastRequest?.body).toEqual({ rsvp: [{ size: 2 }] });
+    expect(resize.lastRequest?.body).toEqual({ rsvp: [{ party: 2 }] });
   });
 
   it('removes a registration through the rsvp endpoint', async () => {
