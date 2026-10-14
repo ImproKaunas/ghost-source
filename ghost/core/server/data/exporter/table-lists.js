@@ -65,6 +65,7 @@ const BACKUP_TABLES = [
   'redirects',
   'members_click_events',
   'members_feedback',
+  'rsvp',
   'suppressions',
   'email_spam_complaint_events',
   'milestones',

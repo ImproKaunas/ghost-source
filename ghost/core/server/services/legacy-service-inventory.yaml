@@ -5800,6 +5800,50 @@ services:
         and active routes unchanged, store-replace failure, and successful changed routing
         after repeated uploads. Existing HTTP file tests mainly assert statuses/headers;
         the comments case does not prove each uploaded collection is activated.
+  rsvp:
+    kind: directory
+    disposition: review
+    status: pending
+    entryPoints:
+      - rsvp/index.js
+    notes: >-
+      Fork-owned (improkaunas.lt): rebase this entry when upstream grows an rsvp service.
+      Behavior is covered by test/integration/services/rsvp, test/e2e-frontend/rsvp.test.js
+      and test/e2e-api/admin/rsvp.test.js.
+    migration:
+      complexity: straightforward
+      modelImpact: fits
+      reason: >-
+        Local fork feature, not an upstream service: event registrations (the rsvp table,
+        capacity enforcement and the label projection), a plain CommonJS module of stateless
+        async functions over models and knex with no construction, startup or resources.
+        Shared by the member-facing frontend app and the staff admin endpoint.
+      reviewedAt: 23c8f29ef27f77529eb9a5594189c2a9595900b3
+      sources:
+        - core/server/services/rsvp/index.js
+        - core/frontend/apps/rsvp/controllers.js
+        - core/server/api/endpoints/rsvp.js
+      dependencies:
+        complexity: straightforward
+        reason: >-
+          Requires models, knex (db), logging and the member-avatar helper directly; no settings
+          listeners, events or background work, so a defineService root only has to pass
+          those in.
+        preparation: []
+        reviewedAt: 23c8f29ef27f77529eb9a5594189c2a9595900b3
+        sources:
+          - core/server/services/rsvp/index.js
+    contracts: {}
+    unverified:
+      - exports
+      - construction
+      - consumers
+      - startup
+      - lifetime
+      - configuration
+      - resources
+      - failures
+    blockers: []
   settings:
     kind: directory
     disposition: split
