@@ -109,7 +109,8 @@ describe('RSVP Admin API', function () {
     const post = await createRsvpPost('admin-validation-event');
     const member = await createMember('admin-validation@example.com');
 
-    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: 11 }] }).expectStatus(422);
+    // no upper bound: staff may set any party the event's settings allow
+    await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: 11 }] }).expectStatus(200);
     await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: -1 }] }).expectStatus(422);
     await agent.put(`rsvp/${post.id}/${member.id}/`).body({ rsvp: [{ party: '2' }] }).expectStatus(422);
     await agent

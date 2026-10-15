@@ -15,8 +15,6 @@ const { memberAvatarImage } = require('../members/member-avatar');
 // staff admin endpoint (api/endpoints/rsvp.js).
 
 const LABEL_PREFIX = 'rsvp:';
-// Hard ceiling on a registration: the member plus nine companions.
-const MAX_PARTY = 10;
 
 /**
  * Check if RSVP functionality is enabled for a post
@@ -43,7 +41,8 @@ function toCount(value, fallback) {
 /**
  * Get RSVP settings for a post: `{rsvp: {capacity, maxParty, label}}` from
  * posts_meta.frontmatter over the defaults (unlimited capacity, single-seat
- * registrations, `rsvp:<post-slug>` label).
+ * registrations, `rsvp:<post-slug>` label). maxParty is taken as set,
+ * clamped only below 1.
  */
 async function getSettings(post) {
   const defaults = {
@@ -61,7 +60,7 @@ async function getSettings(post) {
   try {
     const settings = { ...defaults, ...(JSON.parse(data.frontmatter).rsvp || {}) };
     settings.capacity = toCount(settings.capacity, -1);
-    settings.maxParty = Math.min(Math.max(toCount(settings.maxParty, 1), 1), MAX_PARTY);
+    settings.maxParty = Math.max(toCount(settings.maxParty, 1), 1);
     return settings;
   } catch (error) {
     logging.error(`Error parsing frontmatter JSON in post ${post.id}:`, error);
@@ -234,7 +233,6 @@ async function getRoster(postId) {
 
 module.exports = {
   LABEL_PREFIX,
-  MAX_PARTY,
   isRsvpEnabled,
   getSettings,
   getAttendeeCount,

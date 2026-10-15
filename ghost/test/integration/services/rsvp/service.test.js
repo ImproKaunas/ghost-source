@@ -90,11 +90,14 @@ describe('RSVP Service', function () {
       });
     });
 
-    it('clamps maxParty into 1..MAX_PARTY', async function () {
-      const post = await createPost({ slug: 'clamped-post' });
-      await setFrontmatter(post, JSON.stringify({ rsvp: { maxParty: 99 } }));
+    it('honours any maxParty the frontmatter sets, clamping only below 1', async function () {
+      const bigParty = await createPost({ slug: 'big-party-post' });
+      await setFrontmatter(bigParty, JSON.stringify({ rsvp: { maxParty: 99 } }));
+      assert.equal((await service.getSettings(bigParty)).maxParty, 99);
 
-      assert.equal((await service.getSettings(post)).maxParty, service.MAX_PARTY);
+      const noParty = await createPost({ slug: 'no-party-post' });
+      await setFrontmatter(noParty, JSON.stringify({ rsvp: { maxParty: 0 } }));
+      assert.equal((await service.getSettings(noParty)).maxParty, 1);
     });
 
     it('falls back to defaults on malformed frontmatter JSON', async function () {
