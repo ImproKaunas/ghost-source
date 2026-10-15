@@ -105,6 +105,21 @@ describe('RSVP Admin API', function () {
     assert.deepEqual(res.body.meta, { registrations: 1, attendees: 5 });
   });
 
+  it('saves event settings through the frontmatter endpoint', async function () {
+    // the admin UI's Event settings sidebar PUTs here; the api-framework
+    // requires the docName root as an array of rows
+    const post = await createRsvpPost('frontmatter-put-event');
+    const frontmatter = JSON.stringify({ rsvp: { capacity: 20, maxParty: 9 } });
+
+    await agent
+      .put(`frontmatter/${post.id}/`)
+      .body({ frontmatter: [{ frontmatter }] })
+      .expectStatus(200);
+
+    const row = await knex('posts_meta').where('post_id', post.id).first();
+    assert.equal(row.frontmatter, frontmatter);
+  });
+
   it('validates the party and the resources', async function () {
     const post = await createRsvpPost('admin-validation-event');
     const member = await createMember('admin-validation@example.com');

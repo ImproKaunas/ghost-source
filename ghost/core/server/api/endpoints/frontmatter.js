@@ -24,10 +24,11 @@ const controller = {
             method: 'edit'
         },
         async query(frame) {
+            // canonical api-framework body: {frontmatter: [{frontmatter}]}
             await models.Post.edit({
                 id: frame.options.id,
                 posts_meta: {
-                    frontmatter: frame.data.frontmatter
+                    frontmatter: frame.data.frontmatter[0].frontmatter
                 }
             }, {
                 withRelated: ['posts_meta'],

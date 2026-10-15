@@ -119,8 +119,10 @@ describe('RSVP events', () => {
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect.poll(() => frontmatter.requests.length).toBe(1);
-    const body = frontmatter.lastRequest?.body as { frontmatter: string };
-    expect(JSON.parse(body.frontmatter)).toEqual({ rsvp: { capacity: 20, maxParty: 5 } });
+    const body = frontmatter.lastRequest?.body as { frontmatter: [{ frontmatter: string }] };
+    expect(JSON.parse(body.frontmatter[0].frontmatter)).toEqual({
+      rsvp: { capacity: 20, maxParty: 5 },
+    });
   });
 
   it('resizes a registration through the rsvp endpoint', async () => {
