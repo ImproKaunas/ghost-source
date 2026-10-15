@@ -68,7 +68,8 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
     try {
       await fetchApi(apiUrl(`/frontmatter/${post.id}/`), {
         method: 'PUT',
-        body: JSON.stringify({ frontmatter: JSON.stringify({ rsvp }) }),
+        // api-framework edit bodies need the docName root as an array of rows
+        body: JSON.stringify({ frontmatter: [{ frontmatter: JSON.stringify({ rsvp }) }] }),
       });
       await queryClient.invalidateQueries({ queryKey: [postsDataType] });
       toast.success('Event settings saved');
