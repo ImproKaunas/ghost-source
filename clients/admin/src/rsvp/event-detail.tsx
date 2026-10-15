@@ -32,10 +32,6 @@ import {
   type RsvpRegistration,
 } from './use-rsvp';
 
-// The widest registration the public API accepts (the member plus nine
-// companions); staff overrides are clamped to the same ceiling.
-const MAX_PARTY = 10;
-
 const lastSeen = (registration: RsvpRegistration) =>
   registration.member.last_seen_at
     ? new Date(registration.member.last_seen_at).toLocaleDateString('lt-LT')
@@ -115,7 +111,6 @@ const EventSettingsSidebar: React.FC<{ post: RsvpPost; initial: RsvpSettings }> 
           <Label htmlFor="rsvp-max-party">Max party size</Label>
           <Input
             id="rsvp-max-party"
-            max={MAX_PARTY.toString()}
             min="1"
             placeholder="1"
             type="number"
@@ -165,7 +160,7 @@ const PartyCell: React.FC<{ postId: string; registration: RsvpRegistration }> = 
       return;
     }
     const party = Number(raw);
-    if (!Number.isInteger(party) || party < 0 || party > MAX_PARTY || party === registration.party) {
+    if (!Number.isInteger(party) || party < 0 || party === registration.party) {
       return;
     }
     save.mutate(
@@ -178,7 +173,6 @@ const PartyCell: React.FC<{ postId: string; registration: RsvpRegistration }> = 
     <Input
       aria-label={`Party size of ${registration.member.name || registration.member.email}`}
       className="w-18"
-      max={MAX_PARTY.toString()}
       min="0"
       type="number"
       value={value}

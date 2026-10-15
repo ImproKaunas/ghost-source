@@ -28,9 +28,9 @@ async function loadMember(frame) {
 function requestedParty(frame) {
   const row = Array.isArray(frame.data.rsvp) ? frame.data.rsvp[0] : frame.data.rsvp;
   const party = row ? row.party : undefined;
-  if (!Number.isInteger(party) || party < 0 || party > rsvpService.MAX_PARTY) {
+  if (!Number.isInteger(party) || party < 0) {
     throw new errors.ValidationError({
-      message: `party must be an integer between 0 and ${rsvpService.MAX_PARTY}.`,
+      message: 'party must be a non-negative integer.',
     });
   }
   return party;
