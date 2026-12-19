@@ -1,4 +1,4 @@
-const bodyParser = require('body-parser');
+const { json } = require('express');
 const membersService = require('../../../server/services/members');
 const controller = require('./controllers');
 const models = require('../../../server/models');
@@ -42,7 +42,7 @@ function registerRoutes(siteApp) {
 
   siteApp.post(
     '/rsvp/:slug',
-    bodyParser.json({ limit: '1kb' }),
+    json({ limit: '1kb' }),
     membersService.middleware.loadMemberSession,
     validateMember,
     validatePost,
