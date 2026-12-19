@@ -59,9 +59,9 @@ describe('RSVP events', () => {
 
     const row = page.getByTestId('rsvp-event-row');
     await expect.element(row).toBeVisible();
-    await expect.element(row).toHaveTextContent('Improvizacijos dirbtuvės');
-    await expect.element(row).toHaveTextContent('published');
-    await expect.element(row).toHaveTextContent('14');
+    await expect.element(row).toMatchTextContent('Improvizacijos dirbtuvės');
+    await expect.element(row).toMatchTextContent('published');
+    await expect.element(row).toMatchTextContent('14');
 
     // The screen asks only for event posts.
     expect(posts.lastRequest?.filter).toBe('tag:hash-rsvp');
@@ -89,14 +89,14 @@ describe('RSVP events', () => {
 
     const rows = page.getByTestId('rsvp-member-row');
     await expect.element(rows.first()).toBeVisible();
-    await expect.element(rows.first()).toHaveTextContent('Jonas Jonaitis');
-    await expect.element(rows.first()).toHaveTextContent('vegetaras');
+    await expect.element(rows.first()).toMatchTextContent('Jonas Jonaitis');
+    await expect.element(rows.first()).toMatchTextContent('vegetaras');
     await expect.element(page.getByLabelText('Party size of Greta Gretaitė')).toHaveValue(3);
 
     // the header sums seats across parties: 1 + 3
     const table = page.getByTestId('rsvp-members-table');
-    await expect.element(table).toHaveTextContent('Name (2)');
-    await expect.element(table).toHaveTextContent('Seats (4)');
+    await expect.element(table).toMatchTextContent('Name (2)');
+    await expect.element(table).toMatchTextContent('Seats (4)');
 
     // The settings sidebar is toggleable (as in the editor) and carries the stored settings.
     await page.getByRole('button', { name: 'Event settings' }).click();
