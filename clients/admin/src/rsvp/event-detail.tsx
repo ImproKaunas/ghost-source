@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { AdminLink } from '@/shared/admin-link';
 import { Box, Container, Stack, Text } from '@tryghost/shade/primitives';
 import {
@@ -151,9 +151,13 @@ const PartyCell: React.FC<{ postId: string; registration: RsvpRegistration }> = 
   const save = useSaveRsvpParty(postId);
   const [value, setValue] = useState(registration.party.toString());
 
-  useEffect(() => {
+  // Follow the stored party when it changes (save round-trip, refetch) —
+  // adjusted during render rather than in an effect, as React recommends.
+  const [syncedParty, setSyncedParty] = useState(registration.party);
+  if (registration.party !== syncedParty) {
+    setSyncedParty(registration.party);
     setValue(registration.party.toString());
-  }, [registration.party]);
+  }
 
   const commit = (raw: string) => {
     if (raw.trim() === '') {
@@ -241,8 +245,6 @@ const EventDetail: React.FC = () => {
                   <PageHeader.ActionGroup>
                     <PageHeader.Action
                       aria-expanded={settingsOpen}
-                      fallbackSize="sm"
-                      fallbackVariant="ghost"
                       label="Event settings"
                       iconOnly
                       onClick={() => setSettingsOpen((open) => !open)}
