@@ -55,7 +55,7 @@ describe('i18n root', function () {
 
     assert.throws(() => t('Gift subscription'), NOT_INITIALIZED);
     assert.throws(() => dir(), NOT_INITIALIZED);
-    assert.throws(() => changeLanguage('fr'), NOT_INITIALIZED);
+    assert.throws(() => changeLanguage('lt'), NOT_INITIALIZED);
   });
 
   it('does not subscribe to locale changes until init', function () {
@@ -74,24 +74,24 @@ describe('i18n root', function () {
   });
 
   it('translates with the configured locale', function () {
-    getLocale.returns('fr');
+    getLocale.returns('lt');
     root.init({ events });
 
-    assert.equal(root.t('Gift subscription'), 'Abonnement offert');
+    assert.equal(root.t('Gift subscription'), 'Dovanojama narystė');
   });
 
   it('forwards translation options to the translator', function () {
-    getLocale.returns('fr');
+    getLocale.returns('lt');
     root.init({ events });
 
     assert.equal(
       root.t('Welcome back to {siteTitle}!', { siteTitle: 'Example' }),
-      'Quel plaisir de vous revoir sur Example !',
+      'Sveikas sugrįžęs į Example!',
     );
   });
 
   it('forwards direction arguments and reports the current direction', function () {
-    getLocale.returns('fr');
+    getLocale.returns('lt');
     root.init({ events });
 
     assert.equal(root.dir(), 'ltr');
@@ -99,33 +99,33 @@ describe('i18n root', function () {
   });
 
   it('changes the language for retained delegates and returns the translator', async function () {
-    getLocale.returns('fr');
+    getLocale.returns('lt');
     const { t, dir, changeLanguage } = root;
     root.init({ events });
 
-    const translate = await changeLanguage('ar');
+    const translate = await changeLanguage('en');
 
-    assert.equal(dir(), 'rtl');
+    assert.equal(dir(), 'ltr');
     assert.equal(
       t('Welcome back to {siteTitle}!', { siteTitle: 'Example' }),
-      'مرحبا بك مرة اخرى في Example!',
+      'Welcome back to Example!',
     );
     assert.equal(
       translate('Welcome back to {siteTitle}!', { siteTitle: 'Example' }),
-      'مرحبا بك مرة اخرى في Example!',
+      'Welcome back to Example!',
     );
   });
 
   it('changes the language when its locale listener receives an edited setting', function () {
     const { t } = root;
     root.init({ events });
-    const get = sandbox.stub().returns('fr');
+    const get = sandbox.stub().returns('lt');
     const [listener] = addedListeners();
 
     // Call only this root's listener: roots loaded by other files share the process bus.
     listener.call(events, { get });
 
-    assert.equal(t('Gift subscription'), 'Abonnement offert');
+    assert.equal(t('Gift subscription'), 'Dovanojama narystė');
     sinon.assert.alwaysCalledWithExactly(get, 'value');
   });
 
@@ -135,11 +135,11 @@ describe('i18n root', function () {
     const { t } = root;
     root.init({ events });
     const [firstListener] = addedListeners();
-    getLocale.returns('fr');
+    getLocale.returns('lt');
 
     root.init({ events });
 
-    assert.equal(t('Gift subscription'), 'Abonnement offert');
+    assert.equal(t('Gift subscription'), 'Dovanojama narystė');
     assert.equal(addedListeners().length, 1);
     assert.notEqual(addedListeners()[0], firstListener);
   });
@@ -166,11 +166,11 @@ describe('i18n root', function () {
     getLocale.throws(new Error('Locale setting unavailable'));
     assert.throws(() => root.init({ events }));
     getLocale.resetBehavior();
-    getLocale.returns('fr');
+    getLocale.returns('lt');
 
     root.init({ events });
 
-    assert.equal(root.t('Gift subscription'), 'Abonnement offert');
+    assert.equal(root.t('Gift subscription'), 'Dovanojama narystė');
     assert.equal(addedListeners().length, 1);
   });
 });

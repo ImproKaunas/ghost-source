@@ -151,7 +151,7 @@ describe('Member welcome emails root', function () {
     });
 
     it('builds the service for the configured locale with one locale listener once dependencies are ready', async function () {
-      settings.locale = 'fr';
+      settings.locale = 'lt';
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
       const on = sinon.stub(events, 'on');
 
@@ -174,7 +174,7 @@ describe('Member welcome emails root', function () {
     });
 
     it('renders with the translator it built for the configured locale and follows locale edits', async function () {
-      settings.locale = 'fr';
+      settings.locale = 'lt';
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
       const on = sinon.stub(events, 'on');
       await root.init(siteDependencies());
@@ -183,15 +183,15 @@ describe('Member welcome emails root', function () {
       sinon.stub(models.Newsletter, 'getDefaultNewsletter').resolves(newsletter('First'));
       sinon.stub(models.Automation, 'findOne').resolves(welcomeRow());
       await root.service.loadMemberWelcomeEmails();
-      const french = i18nLib('fr', 'ghost').t('Manage your preferences');
-      assert.notEqual(french, 'Manage your preferences');
+      const lithuanian = i18nLib('lt', 'ghost').t('Manage your preferences');
+      assert.notEqual(lithuanian, 'Manage your preferences');
 
       await root.service.send({ member, memberStatus: 'free' });
       await localeListener({ get: (key) => (key === 'value' ? 'en' : '') });
       await root.service.send({ member, memberStatus: 'free' });
 
       // The HTML entity-encodes accents, so the finalized plaintext carries the footer label.
-      assert.ok(sendTransactional.firstCall.args[0].text.includes(french));
+      assert.ok(sendTransactional.firstCall.args[0].text.includes(lithuanian));
       assert.ok(sendTransactional.secondCall.args[0].text.includes('Manage your preferences'));
     });
   });
