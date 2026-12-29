@@ -1,4 +1,4 @@
-const { BadRequestError } = require('@tryghost/errors');
+const { BadRequestError, NoPermissionError } = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const { parseCondition } = require('../../lib/filters');
@@ -9,6 +9,8 @@ const {
 
 const messages = {
   invalidEmailSegment: "The email segment parameter doesn't contain a valid filter",
+  newsletterByApiKey: 'An API key may not send a post as a newsletter.',
+  newsletterByApiKeyHelp: 'Publish it without a newsletter, or send it from Ghost Admin.',
 };
 
 const EMAIL_SENDING_STATUSES = ['published', 'sent'];
@@ -31,6 +33,8 @@ class PostEmailHandler {
    * @returns {Promise<import('../email-service/email-service').EmailPreflight|null>}
    */
   async validateBeforeSave(frame) {
+    await this.rejectApiKeyNewsletter(frame);
+
     const newStatus = frame.data.posts[0].status;
     const requestedRecipients = frame.options.email_segment;
     const sendingStatus = EMAIL_SENDING_STATUSES.includes(newStatus);
@@ -76,6 +80,8 @@ class PostEmailHandler {
       return null;
     }
 
+    this.rejectApiKey(frame);
+
     // A post keeps the newsletter and audience it already has, as the Post model does on save
     const emailRecipientFilter = existingNewsletterId
       ? existingPost.get('email_recipient_filter')
@@ -91,6 +97,48 @@ class PostEmailHandler {
     );
 
     return { newsletter, emailRecipientFilter, emailCount, csdEmailCount };
+  }
+
+  /**
+   * improkaunas.lt: only people email members. Integration keys may publish, but not send a
+   * newsletter: agents use them, and an email can't be taken back. Scheduled posts are
+   * published in an internal context, so their newsletters still go out.
+   *
+   * This is for what sends later: choosing a newsletter while scheduling, and changing a
+   * post that is scheduled with one, be it its time or its text. Making it a draft is fine.
+   *
+   * @param {import('@tryghost/api-framework').Frame} frame
+   * @returns {Promise<void>}
+   */
+  async rejectApiKeyNewsletter(frame) {
+    if (!frame.options.context?.integration) {
+      return;
+    }
+    if (frame.options.newsletter) {
+      this.rejectApiKey(frame);
+    }
+    if (frame.data.posts[0].status === 'draft') {
+      return;
+    }
+    const post = await this.models.Post.findOne(
+      { id: frame.options.id, status: 'all' },
+      { columns: ['id', 'status', 'newsletter_id'], transacting: frame.options.transacting },
+    );
+    if (post?.get('status') === 'scheduled' && post.get('newsletter_id')) {
+      this.rejectApiKey(frame);
+    }
+  }
+
+  /**
+   * @param {import('@tryghost/api-framework').Frame} frame
+   */
+  rejectApiKey(frame) {
+    if (frame.options.context?.integration) {
+      throw new NoPermissionError({
+        message: tpl(messages.newsletterByApiKey),
+        help: tpl(messages.newsletterByApiKeyHelp),
+      });
+    }
   }
 
   /**

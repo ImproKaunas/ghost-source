@@ -126,6 +126,98 @@ describe('PostEmailHandler', function () {
       return newsletter;
     }
 
+    describe('with an API key', function () {
+      const context = { integration: { id: 'integration-1' } };
+      const refused = { errorType: 'NoPermissionError' };
+
+      function assertNothingPrepared() {
+        sinon.assert.notCalled(mockEmailService.checkCanSendEmail);
+      }
+
+      for (const status of ['published', 'sent', 'scheduled', 'draft', undefined]) {
+        it(`refuses a newsletter option with status ${status}`, async function () {
+          setupExistingPost();
+          await assert.rejects(
+            postEmailHandler.validateBeforeSave(
+              createFrame(status, { newsletter: 'weekly', context }),
+            ),
+            refused,
+          );
+          assertNothingPrepared();
+        });
+      }
+
+      it('refuses to publish a draft that has a newsletter', async function () {
+        setupExistingPost({ newsletterId: 'newsletter-456' });
+        await assert.rejects(
+          postEmailHandler.validateBeforeSave(createFrame('published', { context })),
+          refused,
+        );
+        assertNothingPrepared();
+      });
+
+      it('refuses to retry a failed email by publishing', async function () {
+        setupExistingPost({ newsletterId: 'newsletter-456', emailStatus: 'failed' });
+        await assert.rejects(
+          postEmailHandler.validateBeforeSave(createFrame('published', { context })),
+          refused,
+        );
+        assertNothingPrepared();
+      });
+
+      for (const status of ['published', 'sent', 'scheduled', undefined]) {
+        it(`refuses to change a scheduled newsletter, with status ${status}`, async function () {
+          setupExistingPost({ status: 'scheduled', newsletterId: 'newsletter-456' });
+          await assert.rejects(
+            postEmailHandler.validateBeforeSave(createFrame(status, { context })),
+            refused,
+          );
+          assertNothingPrepared();
+        });
+      }
+
+      it('makes a scheduled newsletter a draft', async function () {
+        setupExistingPost({ status: 'scheduled', newsletterId: 'newsletter-456' });
+        assert.equal(
+          await postEmailHandler.validateBeforeSave(createFrame('draft', { context })),
+          null,
+        );
+      });
+
+      for (const status of ['published', 'scheduled', 'draft']) {
+        it(`saves a post without a newsletter as ${status}`, async function () {
+          setupExistingPost();
+          assert.equal(
+            await postEmailHandler.validateBeforeSave(createFrame(status, { context })),
+            null,
+          );
+        });
+      }
+
+      it('edits a post whose newsletter has gone out', async function () {
+        setupExistingPost({
+          status: 'published',
+          newsletterId: 'newsletter-456',
+          emailStatus: 'submitted',
+        });
+        assert.equal(
+          await postEmailHandler.validateBeforeSave(createFrame('published', { context })),
+          null,
+        );
+      });
+    });
+
+    it('sends the newsletter of a scheduled post when the scheduler publishes it', async function () {
+      setupExistingPost({ status: 'scheduled', newsletterId: 'newsletter-456' });
+      const newsletter = setupNewsletter('newsletter-456');
+
+      await postEmailHandler.validateBeforeSave(
+        createFrame('published', { context: { internal: true } }),
+      );
+
+      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all');
+    });
+
     it('returns early when new status is draft', async function () {
       await postEmailHandler.validateBeforeSave(createFrame('draft'));
 
