@@ -1,5 +1,6 @@
 const membersService = require('../../../../../../services/members');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
+const _ = require('lodash');
 
 const { PERMIT_ACCESS } = membersService.contentGating;
 
@@ -79,6 +80,25 @@ const stripGatedBlocks = function (html, member) {
   });
 };
 
+// improkaunas.lt: email cards render on the web as members-only gated blocks
+// keeping their %%{first_name, "fallback"}%% replacement strings — fill them in
+// for the member viewing the post, as the email renderer does per recipient
+const REPLACEMENT_STRING_REGEX = /%%\{(\w+?)(?:,? *(?:"|&quot;)(.*?)(?:"|&quot;))?\}%%/g;
+
+const MEMBER_REPLACEMENTS = {
+  first_name: (member) => member.name?.trim().split(' ')[0],
+  name: (member) => member.name,
+  email: (member) => member.email,
+  uuid: (member) => member.uuid,
+};
+
+const fillReplacementStrings = function (html, member) {
+  return html.replace(REPLACEMENT_STRING_REGEX, (match, id, fallback) => {
+    const value = member && MEMBER_REPLACEMENTS[id]?.(member);
+    return value ? _.escape(value) : fallback || '';
+  });
+};
+
 function _updateTextAttrs(attrs) {
   // Text is always derived from the gated html. When gating leaves no html, the
   // plaintext and excerpt computed from the full post must not survive.
@@ -123,6 +143,9 @@ const forPost = (attrs, frame) => {
   const hasGatedBlocks = HAS_GATED_BLOCKS_REGEX.test(attrs.html);
   if (hasGatedBlocks) {
     attrs.html = module.exports.stripGatedBlocks(attrs.html, frame.original.context.member);
+    if (attrs.html?.includes('%%{')) {
+      attrs.html = fillReplacementStrings(attrs.html, frame.original.context.member);
+    }
     _updateTextAttrs(attrs);
   }
 
@@ -142,5 +165,6 @@ const forPost = (attrs, frame) => {
 module.exports = {
   parseGatedBlockParams,
   stripGatedBlocks,
+  fillReplacementStrings,
   forPost,
 };

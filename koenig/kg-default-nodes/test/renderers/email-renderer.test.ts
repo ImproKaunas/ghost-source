@@ -18,8 +18,14 @@ describe('renderers/email-renderer', function () {
     }
 
     describe('web', function () {
-        it('renders nothing', function () {
+        it('renders a members-only gated block', function () {
             const result = renderForWeb(getTestData());
+
+            assert.equal(result.html, '\n<!--kg-gated-block:begin nonMember:false memberSegment:"status:free,status:-free" --><p>Hello World</p><!--kg-gated-block:end-->\n');
+        });
+
+        it('renders nothing with a missing html', function () {
+            const result = renderForWeb(getTestData({html: ''}));
 
             assert.equal(result.html, '');
         });

@@ -121,6 +121,59 @@ describe('Unit: endpoints/utils/serializers/output/utils/post-gating', function 
       assert.equal(attrs.excerpt.trim(), 'Preview');
     });
 
+    describe('replacement strings in gated blocks', function () {
+      const gated = (content) =>
+        `<!--kg-gated-block:begin nonMember:false memberSegment:"status:free,status:-free" -->${content}<!--kg-gated-block:end-->`;
+
+      it('fills in the member viewing the post', function () {
+        const attrs = {
+          visibility: 'public',
+          html: gated('<p>Labas, %%{first_name, "drauge"}%% (%%{email}%%)!</p>'),
+        };
+        frame.original.context.member = { name: 'Jonas Jonaitis', email: 'j@example.com', status: 'free' };
+
+        gating.forPost(attrs, frame);
+
+        assert.equal(attrs.html, '<p>Labas, Jonas (j@example.com)!</p>');
+        assert.equal(attrs.plaintext, 'Labas, Jonas (j@example.com)!');
+      });
+
+      it('uses the fallback when the member has no name', function () {
+        const attrs = {
+          visibility: 'public',
+          html: gated('<p>Labas, %%{first_name, &quot;drauge&quot;}%%!</p>'),
+        };
+        frame.original.context.member = { name: null, status: 'free' };
+
+        gating.forPost(attrs, frame);
+
+        assert.equal(attrs.html, '<p>Labas, drauge!</p>');
+      });
+
+      it('escapes member values', function () {
+        const attrs = {
+          visibility: 'public',
+          html: gated('<p>%%{name}%%</p>'),
+        };
+        frame.original.context.member = { name: '<script>x</script>', status: 'free' };
+
+        gating.forPost(attrs, frame);
+
+        assert.equal(attrs.html, '<p>&lt;script&gt;x&lt;/script&gt;</p>');
+      });
+
+      it('strips the block for visitors', function () {
+        const attrs = {
+          visibility: 'public',
+          html: '<p>Viešas</p>' + gated('<p>Labas, %%{first_name}%%</p>'),
+        };
+
+        gating.forPost(attrs, frame);
+
+        assert.equal(attrs.html, '<p>Viešas</p>');
+      });
+    });
+
     describe('member UUID substitution', function () {
       it('replaces %7Buuid%7D placeholder with member UUID', function () {
         const attrs = {

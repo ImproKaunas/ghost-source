@@ -163,11 +163,23 @@ describe('EmailNode', function () {
             `);
         }));
 
-        it('renders nothing if the target is not email', editorTest(function () {
+        it('renders a members-only gated block if the target is not email', editorTest(function () {
             const payload = {
-                html: '<p>Hello World</p>'
+                html: '<p>Hello {first_name, "friend"}</p>'
             };
             const emailNode = $createEmailNode(payload);
+            const {element, type} = emailNode.exportDOM(editor, exportOptions);
+
+            expect(type).toBe('value');
+            expect((element as HTMLTextAreaElement).value).toBe(
+                '\n<!--kg-gated-block:begin nonMember:false memberSegment:"status:free,status:-free" -->' +
+                '<p>Hello %%{first_name, "friend"}%%</p>' +
+                '<!--kg-gated-block:end-->\n'
+            );
+        }));
+
+        it('renders nothing if the html is empty', editorTest(function () {
+            const emailNode = $createEmailNode({html: ''});
             const {element} = emailNode.exportDOM(editor, exportOptions);
 
             expect((element as HTMLElement).innerHTML).toBe('');
